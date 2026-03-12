@@ -1,0 +1,110 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 44 20% 97%;
+    --foreground: 30 15% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 30 15% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 30 15% 12%;
+    --primary: 142 72% 29%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 38 60% 45%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 44 20% 93%;
+    --muted-foreground: 30 10% 45%;
+    --accent: 199 89% 48%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 44 15% 87%;
+    --input: 44 15% 87%;
+    --ring: 142 72% 29%;
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: 222 20% 10%;
+    --foreground: 44 15% 92%;
+    --card: 222 18% 13%;
+    --card-foreground: 44 15% 92%;
+    --popover: 222 18% 13%;
+    --popover-foreground: 44 15% 92%;
+    --primary: 142 60% 42%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 38 45% 42%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 222 15% 18%;
+    --muted-foreground: 44 10% 55%;
+    --accent: 199 75% 52%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 70% 55%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 222 15% 22%;
+    --input: 222 15% 22%;
+    --ring: 142 60% 42%;
+  }
+}
+
+@layer base {
+  * { @apply border-border; }
+  body { @apply bg-background text-foreground; }
+  
+  /* Large tap targets for mobile */
+  button, a, [role="button"] {
+    min-height: 44px;
+  }
+}
+
+@layer components {
+  /* Drought severity color classes */
+  .drought-none        { @apply bg-green-500 text-white; }
+  .drought-watch       { @apply bg-yellow-400 text-gray-900; }
+  .drought-warning     { @apply bg-orange-500 text-white; }
+  .drought-emergency   { @apply bg-red-500 text-white; }
+  .drought-exceptional { @apply bg-purple-700 text-white; }
+
+  /* Grazing capacity */
+  .grazing-high   { @apply text-green-500; }
+  .grazing-medium { @apply text-yellow-500; }
+  .grazing-low    { @apply text-orange-500; }
+  .grazing-poor   { @apply text-red-500; }
+
+  /* Stat card */
+  .stat-card {
+    @apply rounded-xl border bg-card p-5 shadow-sm hover:shadow-md transition-shadow;
+  }
+
+  /* Map container */
+  .map-container {
+    @apply rounded-xl overflow-hidden border border-border;
+  }
+  
+  /* Skeleton loader */
+  .skeleton {
+    @apply animate-pulse rounded bg-muted;
+  }
+}
+
+/* Leaflet dark mode overrides */
+.dark .leaflet-tile {
+  filter: brightness(0.6) invert(1) contrast(3) hue-rotate(200deg) saturate(0.3) brightness(0.7);
+}
+
+.dark .leaflet-popup-content-wrapper,
+.dark .leaflet-popup-tip {
+  background: hsl(var(--card));
+  color: hsl(var(--card-foreground));
+  border: 1px solid hsl(var(--border));
+}
+
+/* Chart tooltip */
+.recharts-tooltip-wrapper .recharts-default-tooltip {
+  background: hsl(var(--card)) !important;
+  border: 1px solid hsl(var(--border)) !important;
+  border-radius: var(--radius);
+  color: hsl(var(--foreground));
+}

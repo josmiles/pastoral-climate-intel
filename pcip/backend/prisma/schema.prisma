@@ -1,0 +1,283 @@
+// Pastoral Climate Intelligence Platform - Prisma Schema
+// Requires PostgreSQL with PostGIS extension
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis]
+}
+
+enum UserRole {
+  PASTORALIST
+  NGO_STAFF
+  GOVERNMENT
+  ADMIN
+}
+
+enum DroughtSeverity {
+  NONE
+  WATCH
+  WARNING
+  EMERGENCY
+  EXCEPTIONAL
+}
+
+enum WaterPointType {
+  BOREHOLE
+  RIVER
+  SEASONAL_POND
+  SHALLOW_WELL
+  RAINWATER_HARVEST
+}
+
+enum WaterAvailability {
+  ABUNDANT
+  ADEQUATE
+  SCARCE
+  CRITICAL
+  DRY
+}
+
+enum AlertType {
+  DROUGHT_WARNING
+  RAINFALL_FORECAST
+  GRAZING_ADVISORY
+  DISEASE_RISK
+  WATER_SCARCITY
+  EMERGENCY
+}
+
+enum SMSStatus {
+  PENDING
+  SENT
+  DELIVERED
+  FAILED
+}
+
+model User {
+  id          String   @id @default(cuid())
+  phone       String   @unique
+  name        String?
+  role        UserRole @default(PASTORALIST)
+  region      Region?  @relation(fields: [regionId], references: [id])
+  regionId    String?
+  language    String   @default("en") // sw for Swahili
+  isActive    Boolean  @default(true)
+  smsOptIn    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  smsAlerts   SMSAlert[]
+  notifications Notification[]
+
+  @@index([regionId])
+  @@index([phone])
+}
+
+model AdminUser {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         UserRole @default(ADMIN)
+  isActive     Boolean  @default(true)
+  lastLogin    DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  auditLogs    AuditLog[]
+}
+
+model Region {
+  id           String          @id @default(cuid())
+  name         String
+  county       String
+  subCounty    String?
+  // PostGIS geometry stored as raw SQL via extensions
+  centroidLat  Float
+  centroidLng  Float
+  boundaryJson Json?           // GeoJSON boundary
+  areaKm2      Float?
+  population   Int?
+  isActive     Boolean         @default(true)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  users        User[]
+  weatherData  WeatherData[]
+  vegetationIndex VegetationIndex[]
+  waterPoints  WaterPoint[]
+  advisories   LivestockAdvisory[]
+  droughtStatus DroughtStatus[]
+}
+
+model WeatherData {
+  id              String   @id @default(cuid())
+  region          Region   @relation(fields: [regionId], references: [id])
+  regionId        String
+  recordedAt      DateTime
+  temperatureMin  Float    // Celsius
+  temperatureMax  Float    // Celsius
+  temperatureMean Float
+  rainfallMm      Float    @default(0)
+  humidity        Float    // percentage
+  windSpeedKmh    Float?
+  windDirection   String?
+  evapotranspiration Float?
+  forecastDays    Int      @default(0) // 0 = observed, >0 = forecast
+  dataSource      String   // e.g. "OpenWeather", "CHIRPS", "ERA5"
+  confidence      Float?   // forecast confidence 0-1
+  createdAt       DateTime @default(now())
+
+  @@index([regionId, recordedAt])
+  @@index([recordedAt])
+}
+
+model VegetationIndex {
+  id              String   @id @default(cuid())
+  region          Region   @relation(fields: [regionId], references: [id])
+  regionId        String
+  recordedAt      DateTime
+  ndvi            Float    // Normalized Difference Vegetation Index (-1 to 1)
+  ndviAnomaly     Float?   // deviation from historical average
+  pastureCoverage Float?   // percentage 0-100
+  biomassTonHa    Float?   // tons per hectare
+  grazingCapacity String?  // e.g. "High", "Medium", "Low", "Poor"
+  dataSource      String   // e.g. "MODIS", "Sentinel-2", "NOAA"
+  spatialRes      String?  // e.g. "250m", "10m"
+  createdAt       DateTime @default(now())
+
+  @@index([regionId, recordedAt])
+}
+
+model DroughtStatus {
+  id              String          @id @default(cuid())
+  region          Region          @relation(fields: [regionId], references: [id])
+  regionId        String
+  recordedAt      DateTime
+  severity        DroughtSeverity
+  spiIndex        Float?          // Standardized Precipitation Index
+  pdsiIndex       Float?          // Palmer Drought Severity Index
+  affectedAreaPct Float?          // percentage of region affected
+  livestockImpact String?         // description of livestock impact
+  notes           String?
+  createdAt       DateTime        @default(now())
+
+  @@index([regionId, recordedAt])
+  @@index([severity])
+}
+
+model WaterPoint {
+  id              String            @id @default(cuid())
+  name            String
+  type            WaterPointType
+  region          Region            @relation(fields: [regionId], references: [id])
+  regionId        String
+  lat             Float
+  lng             Float
+  availability    WaterAvailability
+  capacityLiters  Float?
+  depthMeters     Float?            // for boreholes/wells
+  isOperational   Boolean           @default(true)
+  lastInspected   DateTime?
+  managedBy       String?           // community/NGO name
+  communityNotes  String?
+  contactPhone    String?
+  photos          String[]          // array of photo URLs
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([regionId])
+  @@index([lat, lng])
+  @@index([availability])
+}
+
+model LivestockAdvisory {
+  id              String   @id @default(cuid())
+  region          Region   @relation(fields: [regionId], references: [id])
+  regionId        String
+  validFrom       DateTime
+  validUntil      DateTime
+  headline        String
+  bodyText        String
+  smsText         String   // short version for SMS (max 160 chars)
+  category        String   // "grazing", "migration", "disease", "water"
+  priority        Int      @default(1) // 1=low, 2=medium, 3=high, 4=urgent
+  recommendedAction String?
+  affectedSpecies String[] // ["cattle", "goats", "camels", "sheep"]
+  createdBy       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  smsAlerts       SMSAlert[]
+
+  @@index([regionId, validFrom])
+  @@index([priority])
+}
+
+model SMSAlert {
+  id              String    @id @default(cuid())
+  user            User      @relation(fields: [userId], references: [id])
+  userId          String
+  advisory        LivestockAdvisory? @relation(fields: [advisoryId], references: [id])
+  advisoryId      String?
+  alertType       AlertType
+  messageText     String
+  phoneNumber     String
+  status          SMSStatus @default(PENDING)
+  sentAt          DateTime?
+  deliveredAt     DateTime?
+  errorMessage    String?
+  provider        String    // "africastalking" or "twilio"
+  providerMsgId   String?   // ID from SMS provider
+  cost            Float?    // cost in USD
+  createdAt       DateTime  @default(now())
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  user        User     @relation(fields: [userId], references: [id])
+  userId      String
+  title       String
+  body        String
+  type        AlertType
+  isRead      Boolean  @default(false)
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+model AuditLog {
+  id          String    @id @default(cuid())
+  adminUser   AdminUser @relation(fields: [adminUserId], references: [id])
+  adminUserId String
+  action      String    // e.g. "CREATE_ADVISORY", "SEND_BULK_SMS"
+  entityType  String?   // e.g. "LivestockAdvisory"
+  entityId    String?
+  details     Json?
+  ipAddress   String?
+  createdAt   DateTime  @default(now())
+
+  @@index([adminUserId])
+  @@index([createdAt])
+}
+
+model DataIngestionLog {
+  id          String   @id @default(cuid())
+  source      String   // e.g. "CHIRPS", "MODIS", "OpenWeather"
+  dataType    String   // "weather", "vegetation", "drought"
+  status      String   // "success", "failed", "partial"
+  recordsIngested Int  @default(0)
+  errorMessage String?
+  startedAt   DateTime
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([source, createdAt])
+}
